@@ -24,6 +24,26 @@ func TestBuildSystemPromptEnforcesTrailerDiscipline(t *testing.T) {
 	}
 }
 
+func TestPlanningInstructionSchemaAndStop(t *testing.T) {
+	got := PlanningInstruction("")
+	// The 8-section schema and the write-and-stop directive are load-bearing.
+	for _, want := range []string{"# Goal", "## Spec", "## Tasks", "## Not in scope", ".claude/plan.md", "STOP", "Plan-Task: N"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("PlanningInstruction missing %q", want)
+		}
+	}
+	if strings.Contains(got, "## Task\n") {
+		t.Error("empty task should not append a Task section")
+	}
+}
+
+func TestPlanningInstructionAppendsTask(t *testing.T) {
+	got := PlanningInstruction("  add a --json flag  ")
+	if !strings.Contains(got, "## Task\n\nadd a --json flag") {
+		t.Errorf("task not appended (trimmed) under its own header:\n%s", got)
+	}
+}
+
 func TestBuildAgentArgv(t *testing.T) {
 	got := BuildAgentArgv()
 	want := []string{"claude", "--append-system-prompt", BuildSystemPrompt, BuildFromPlanPrompt}

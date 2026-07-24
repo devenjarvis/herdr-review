@@ -9,16 +9,15 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/devenjarvis/herdr-planeditor/internal/editor"
 	"github.com/devenjarvis/herdr-planeditor/internal/herdr"
+	"github.com/devenjarvis/herdr-planeditor/internal/paneenv"
 	"github.com/devenjarvis/herdr-planeditor/internal/plan"
 	"github.com/devenjarvis/herdr-planeditor/internal/prompts"
 )
@@ -33,7 +32,7 @@ func main() {
 // run drives the editor over the resolved worktree's plan and, on approval,
 // launches the build agent. Kept separate from main so the wiring is testable.
 func run(args []string, stderr io.Writer) error {
-	worktree := resolveWorktree(args, os.Getenv("HERDR_PLUGIN_CONTEXT_JSON"))
+	worktree := paneenv.ResolveWorktree(args, os.Getenv("HERDR_PLUGIN_CONTEXT_JSON"))
 	pl := plan.New(worktree)
 
 	final, err := tea.NewProgram(editor.New(pl, 80, 24)).Run()
@@ -55,39 +54,4 @@ func run(args []string, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stderr, "herdr-planeditor: build agent launched in pane %s\n", pane)
 	return nil
-}
-
-// resolveWorktree resolves the worktree root, in priority order: an explicit
-// arg the shell glue passes, the focused-pane/workspace cwd from the plugin
-// context JSON, then the process cwd (the editor pane's cwd is the worktree).
-func resolveWorktree(args []string, contextJSON string) string {
-	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
-		return args[0]
-	}
-	if cwd := worktreeFromContext(contextJSON); cwd != "" {
-		return cwd
-	}
-	if wd, err := os.Getwd(); err == nil {
-		return wd
-	}
-	return "."
-}
-
-// worktreeFromContext extracts a worktree path from HERDR_PLUGIN_CONTEXT_JSON,
-// preferring the focused pane's cwd and falling back to the workspace cwd.
-func worktreeFromContext(contextJSON string) string {
-	if strings.TrimSpace(contextJSON) == "" {
-		return ""
-	}
-	var ctx struct {
-		FocusedPaneCwd string `json:"focused_pane_cwd"`
-		WorkspaceCwd   string `json:"workspace_cwd"`
-	}
-	if err := json.Unmarshal([]byte(contextJSON), &ctx); err != nil {
-		return ""
-	}
-	if ctx.FocusedPaneCwd != "" {
-		return ctx.FocusedPaneCwd
-	}
-	return ctx.WorkspaceCwd
 }

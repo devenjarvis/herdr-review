@@ -1,4 +1,4 @@
-package main
+package paneenv
 
 import "testing"
 
@@ -37,8 +37,8 @@ func TestResolveWorktree(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := resolveWorktree(tt.args, tt.contextJSON); got != tt.want {
-				t.Errorf("resolveWorktree(%v, %q) = %q, want %q", tt.args, tt.contextJSON, got, tt.want)
+			if got := ResolveWorktree(tt.args, tt.contextJSON); got != tt.want {
+				t.Errorf("ResolveWorktree(%v, %q) = %q, want %q", tt.args, tt.contextJSON, got, tt.want)
 			}
 		})
 	}
@@ -47,19 +47,19 @@ func TestResolveWorktree(t *testing.T) {
 func TestResolveWorktreeFallsBackToCwd(t *testing.T) {
 	// No arg, no context, and (with an unparseable context) empty extraction:
 	// resolveWorktree must return a non-empty path (the process cwd), never "".
-	if got := resolveWorktree(nil, "not json"); got == "" {
+	if got := ResolveWorktree(nil, "not json"); got == "" {
 		t.Error("resolveWorktree should fall back to a non-empty cwd")
 	}
 }
 
 func TestWorktreeFromContext(t *testing.T) {
-	if got := worktreeFromContext(""); got != "" {
+	if got := WorktreeFromContext(""); got != "" {
 		t.Errorf("empty context = %q, want \"\"", got)
 	}
-	if got := worktreeFromContext("{bad json"); got != "" {
+	if got := WorktreeFromContext("{bad json"); got != "" {
 		t.Errorf("bad json = %q, want \"\"", got)
 	}
-	if got := worktreeFromContext(`{"focused_pane_cwd":"/x"}`); got != "/x" {
+	if got := WorktreeFromContext(`{"focused_pane_cwd":"/x"}`); got != "/x" {
 		t.Errorf("got %q, want /x", got)
 	}
 }

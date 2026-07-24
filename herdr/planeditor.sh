@@ -15,6 +15,9 @@ set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 
 mode="${1:-open}"
+# Any args after the mode are the planning task text (the `plan` action forwards
+# them to plan-trigger; empty means "plan the work we've been discussing").
+task="${*:2}"
 H="${HERDR_BIN_PATH:-herdr}"
 PLUGIN_ID="${HERDR_PLUGIN_ID:-devenjarvis.planeditor}"
 PANE_LABEL="plan editor"
@@ -78,13 +81,21 @@ open)
   open_editor
   ;;
 plan)
-  # TODO(Task 6): resolve the sibling agent pane, send-text the embedded planning instruction
-  # (+ the human's task) followed by send-keys Enter, `agent wait --until idle`, THEN open the
-  # editor. Until Task 6 lands, `plan` opens the editor on the current .claude/plan.md.
+  # Inject the planning instruction into the sibling agent and wait for it to
+  # write .claude/plan.md (plan-trigger owns the resolve/send/wait), then open
+  # the editor on the drafted file.
   if [ -n "$existing" ]; then
     printf 'plan: editor already open (%s) in %s\n' "$(printf '%s' "$existing" | tr '\n' ' ' | sed 's/ $//')" "$ws"
     exit 0
   fi
+  if [ -z "$cwd" ] || ! git -C "$cwd" rev-parse --show-toplevel >/dev/null 2>&1; then
+    refuse "not a git repo: '${cwd:-<no cwd>}'"
+  fi
+  TRIGGER="${HERDR_PLUGIN_ROOT:-.}/bin/plan-trigger"
+  [ -x "$TRIGGER" ] || refuse "plan-trigger not found at $TRIGGER (run herdr/install.sh)"
+  # plan-trigger reads HERDR_* from the environment to resolve the sibling agent;
+  # it prints its own diagnostics to stderr and exits non-zero on failure.
+  "$TRIGGER" "$cwd" "$task" || refuse "planning step failed"
   open_editor
   ;;
 *)

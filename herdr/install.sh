@@ -20,5 +20,8 @@ fi
 
 mkdir -p "$BIN_DIR"
 echo "$NAME: building from source"
+# Two binaries: the editor pane program and the plan-trigger orchestrator that
+# the `plan` action runs before opening the editor.
 (cd "$ROOT" && go build -o "$BIN_DIR/$NAME" ./cmd/herdr-planeditor)
-echo "$NAME: installed $BIN_DIR/$NAME"
+(cd "$ROOT" && go build -o "$BIN_DIR/plan-trigger" ./cmd/plan-trigger)
+echo "$NAME: installed $BIN_DIR/$NAME and $BIN_DIR/plan-trigger"
