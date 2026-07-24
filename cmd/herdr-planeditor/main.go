@@ -40,14 +40,22 @@ func run(args []string, stderr io.Writer) error {
 		return fmt.Errorf("running editor: %w", err)
 	}
 
-	fm, ok := final.(editor.Model)
-	if !ok || fm.Outcome() != editor.OutcomeApproved {
-		// Rejected, closed, or an internal error: exit without launching a build.
+	outcome := editor.OutcomePending
+	if fm, ok := final.(editor.Model); ok {
+		outcome = fm.Outcome()
+	}
+	return handoff(outcome, worktree, stderr)
+}
+
+// handoff launches the build agent when the plan was approved, and is a no-op on
+// any other outcome (rejected, closed, or an internal error): the editor exits
+// without sending anything. Any herdr error is returned so the caller surfaces
+// it as a line, never a panic. Kept separate from run so it is testable without
+// launching the interactive editor.
+func handoff(outcome editor.Outcome, worktree string, stderr io.Writer) error {
+	if outcome != editor.OutcomeApproved {
 		return nil
 	}
-
-	// Approved: open a fresh build-agent pane at the worktree. Any herdr error
-	// (including no place to open the pane) is surfaced as a line, not a panic.
 	pane, err := herdr.OpenBuildPane(worktree, prompts.BuildAgentArgv())
 	if err != nil {
 		return fmt.Errorf("launch build agent: %w", err)

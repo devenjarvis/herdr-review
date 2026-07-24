@@ -40,10 +40,17 @@ func main() {
 	}
 }
 
-// run performs the inject-and-wait orchestration. args is [worktree [task...]];
-// an empty worktree falls back to the plugin context / cwd, and an empty task
-// lets the agent plan the work already discussed in the session.
+// run performs the inject-and-wait orchestration with the production timing
+// constants. args is [worktree [task...]]; an empty worktree falls back to the
+// plugin context / cwd, and an empty task lets the agent plan the work already
+// discussed in the session.
 func run(args []string, stdout io.Writer) error {
+	return runWith(args, stdout, pollInterval, settleWindow, maxWait)
+}
+
+// runWith is run parameterized on the poll/settle/max durations so tests can
+// drive it fast.
+func runWith(args []string, stdout io.Writer, poll, settle, max time.Duration) error {
 	worktreeArg := ""
 	task := ""
 	if len(args) > 0 {
@@ -59,6 +66,13 @@ func run(args []string, stdout io.Writer) error {
 		return fmt.Errorf("resolve agent pane: %w", err)
 	}
 
+	pl := plan.New(worktree)
+	// Snapshot the plan file BEFORE injecting: a rejected/incomplete plan.md
+	// from a prior run persists on disk (it is gitignored), so presence alone is
+	// not a "the agent just wrote this" signal. waitForStablePlan requires a
+	// change relative to this baseline before it can settle.
+	baseline := statFile(pl.Path())
+
 	// Inject the instruction (literal, no Enter), then submit with a separate
 	// key press — the stable send-text/send-keys split herdr documents.
 	if err := herdr.SendText(pane, prompts.PlanningInstruction(task)); err != nil {
@@ -68,39 +82,72 @@ func run(args []string, stdout io.Writer) error {
 		return fmt.Errorf("submit planning instruction: %w", err)
 	}
 
-	pl := plan.New(worktree)
-	if !waitForStablePlan(pl, pollInterval, settleWindow, maxWait) {
-		return fmt.Errorf("timed out after %s waiting for %s", maxWait, pl.Path())
+	if !waitForStablePlan(pl, baseline, poll, settle, max) {
+		return fmt.Errorf("timed out after %s waiting for a fresh %s", max, pl.Path())
 	}
 	fmt.Fprintf(stdout, "plan drafted at %s\n", pl.Path())
 	return nil
 }
 
-// waitForStablePlan blocks until pl's file exists and its mtime+size have been
-// unchanged for settleFor, or maxWait elapses. Returns true if the plan settled,
-// false on timeout. Polling on mtime+size lets an agent still writing reset the
-// settle clock so we never open a half-written plan.
-func waitForStablePlan(pl *plan.Plan, poll, settleFor, max time.Duration) bool {
+// fileState is a plan file's identity for change detection: whether it exists
+// and, if so, its mtime and size.
+type fileState struct {
+	exists bool
+	mod    time.Time
+	size   int64
+}
+
+// statFile returns the current fileState of path (exists=false on any stat error).
+func statFile(path string) fileState {
+	if path == "" {
+		return fileState{}
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fileState{}
+	}
+	return fileState{exists: true, mod: fi.ModTime(), size: fi.Size()}
+}
+
+// differsFrom reports whether s is a different file than base: newly present, or
+// present with a changed mtime or size. An atomic plan write (temp+rename) always
+// bumps mtime, so a genuine re-draft is detected even if the byte length matches.
+func (s fileState) differsFrom(base fileState) bool {
+	if !s.exists {
+		return false
+	}
+	return !base.exists || !s.mod.Equal(base.mod) || s.size != base.size
+}
+
+// waitForStablePlan blocks until pl's file has (a) changed relative to baseline
+// and (b) then held its mtime+size unchanged for settleFor, or until max
+// elapses. Returns true only when a fresh plan has settled, false on timeout.
+// Requiring a change from baseline means a stale pre-existing plan.md never
+// counts as done; the settle window means a half-written plan never does either.
+func waitForStablePlan(pl *plan.Plan, baseline fileState, poll, settleFor, max time.Duration) bool {
 	path := pl.Path()
 	if path == "" {
 		return false
 	}
 	deadline := time.Now().Add(max)
-	var lastMod time.Time
-	var lastSize int64
+	changed := false
+	var last fileState
 	var stableSince time.Time
 	for {
-		fi, err := os.Stat(path)
+		cur := statFile(path)
 		switch {
-		case err != nil:
-			// Not written yet; keep the settle clock unstarted.
-			stableSince = time.Time{}
-		case fi.ModTime() != lastMod || fi.Size() != lastSize:
-			// Changed since the last poll: (re)start the settle clock.
-			lastMod, lastSize = fi.ModTime(), fi.Size()
+		case !changed:
+			// Wait for the first difference from the pre-injection baseline.
+			if cur.differsFrom(baseline) {
+				changed = true
+				last = cur
+				stableSince = time.Now()
+			}
+		case cur.mod != last.mod || cur.size != last.size || !cur.exists:
+			// Still being written (or momentarily vanished): restart the clock.
+			last = cur
 			stableSince = time.Now()
 		default:
-			// Unchanged: done once it has held still long enough.
 			if !stableSince.IsZero() && time.Since(stableSince) >= settleFor {
 				return true
 			}
