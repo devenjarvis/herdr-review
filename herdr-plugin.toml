@@ -1,0 +1,45 @@
+id = "devenjarvis.planeditor"
+name = "planeditor"
+version = "0.1.0"
+# 0.7.5 is the floor: the plan action submits with `pane send-keys <pane> Enter`,
+# which replaced `agent send` in 0.7.5. `pane send-text`, `agent list`, `agent wait`,
+# and `agent focus` are all present at 0.7.5.
+min_herdr_version = "0.7.5"
+platforms = ["macos", "linux"]
+description = "Review, fold, edit, and approve a coding agent's plan, then launch a fresh build agent to execute it."
+
+# Runs on `herdr plugin install` (managed checkout); skipped by `herdr plugin link`.
+# For a local `plugin link` checkout, build the binary yourself: `bash herdr/install.sh`
+# (or `go build -o bin/herdr-planeditor ./cmd/herdr-planeditor`).
+[[build]]
+command = ["bash", "herdr/install.sh"]
+
+# The editor pane runs the built binary by absolute path under the plugin root: the pane's
+# cwd is the worktree under review (not the plugin root), and the binary isn't on PATH.
+[[panes]]
+id = "editor"
+title = "plan editor"
+placement = "popup"
+command = ["sh", "-c", "exec \"$HERDR_PLUGIN_ROOT/bin/herdr-planeditor\""]
+
+# `planeditor: draft a plan` — inject the planning instruction into the sibling agent, wait for
+# it to write .claude/plan.md and go idle, then open the editor on that file (Task 6).
+[[actions]]
+id = "plan"
+title = "planeditor: draft a plan"
+contexts = ["pane", "workspace"]
+command = ["bash", "herdr/planeditor.sh", "plan"]
+
+# `planeditor: open editor` — open the editor on an existing .claude/plan.md without re-drafting.
+[[actions]]
+id = "open"
+title = "planeditor: open editor"
+contexts = ["pane", "workspace"]
+command = ["bash", "herdr/planeditor.sh", "open"]
+
+# `planeditor: close editor` — close every editor pane in the workspace.
+[[actions]]
+id = "close"
+title = "planeditor: close editor"
+contexts = ["pane", "workspace"]
+command = ["bash", "herdr/planeditor.sh", "close"]

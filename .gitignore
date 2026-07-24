@@ -1,0 +1,4 @@
+# Built plugin binary (produced by herdr/install.sh into the plugin root).
+/bin/
+# A stray `go build ./cmd/herdr-planeditor` from the repo root drops the binary here.
+/herdr-planeditor
