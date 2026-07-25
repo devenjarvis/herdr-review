@@ -10,10 +10,30 @@ import (
 	"strings"
 )
 
-// ResolveWorktree resolves the worktree root, in priority order: an explicit arg
-// the shell glue passes, the focused-pane/workspace cwd from the plugin context
-// JSON, then the process cwd (a plugin pane's cwd is the worktree). It never
+// PaneWorktree resolves the worktree for a plugin PANE program (the editor): an
+// explicit arg the shell glue passes, else the pane's own process cwd — which
+// herdr sets to the --cwd the pane was opened with, i.e. the worktree. It never
 // returns "".
+//
+// Unlike ResolveWorktree it deliberately does NOT consult
+// HERDR_PLUGIN_CONTEXT_JSON: that context describes the pane that was FOCUSED
+// when the editor pane was opened (the coding agent's pane), whose cwd is not
+// necessarily the repo the editor should show. The editor pane's own cwd is
+// authoritative.
+func PaneWorktree(args []string) string {
+	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
+		return args[0]
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return "."
+}
+
+// ResolveWorktree resolves the worktree root for an ACTION command, in priority
+// order: an explicit arg the shell glue passes, the focused-pane/workspace cwd
+// from the plugin context JSON (an action runs against the focused agent pane,
+// so its cwd is the worktree), then the process cwd. It never returns "".
 func ResolveWorktree(args []string, contextJSON string) string {
 	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
 		return args[0]

@@ -16,10 +16,12 @@ command = ["bash", "herdr/install.sh"]
 
 # The editor pane runs the built binary by absolute path under the plugin root: the pane's
 # cwd is the worktree under review (not the plugin root), and the binary isn't on PATH.
+# placement=zoomed gives a full-screen editor that restores the prior layout on exit; unlike
+# a popup it is a real, listable pane, so the open/close actions can find it by its label.
 [[panes]]
 id = "editor"
 title = "plan editor"
-placement = "popup"
+placement = "zoomed"
 command = ["sh", "-c", "exec \"$HERDR_PLUGIN_ROOT/bin/herdr-planeditor\""]
 
 # `planeditor: draft a plan` — inject the planning instruction into the sibling agent, wait for

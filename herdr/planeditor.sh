@@ -54,18 +54,25 @@ EOF
   printf 'closed%s in %s\n' "$closed" "$ws"
 }
 
-# open_editor opens a popup editor pane on $cwd's .claude/plan.md and prints the new pane id.
-# Plain `pane close` is used for teardown (not `plugin pane close`): the plugin-pane registry does
-# not survive a herdr restart and would strand the pane.
+# open_editor opens a full-screen (zoomed) editor pane on $cwd's .claude/plan.md.
+# herdr sets the pane's cwd to --cwd, which the editor reads as the worktree. The
+# editor exits (and the pane closes, restoring the prior layout) when the human
+# presses q/a. A zoomed pane must attach to a target pane: prefer the invoking
+# pane, else the workspace's first pane. Plain `pane close` is used for teardown.
 open_editor() {
   if [ -z "$cwd" ] || ! git -C "$cwd" rev-parse --show-toplevel >/dev/null 2>&1; then
     refuse "not a git repo: '${cwd:-<no cwd>}'"
   fi
+  target="${HERDR_PANE_ID:-}"
+  if [ -z "$target" ]; then
+    target=$(printf '%s' "$panes_json" | jq -r '.result.panes[0].pane_id // empty' 2>/dev/null)
+  fi
+  [ -n "$target" ] || refuse "no pane to attach the editor to in $ws"
   new=$("$H" plugin pane open --plugin "$PLUGIN_ID" --entrypoint editor \
-    --placement popup --cwd "$cwd" --focus 2>/dev/null |
+    --placement zoomed --target-pane "$target" --cwd "$cwd" --focus 2>/dev/null |
     jq -r '.result.plugin_pane.pane.pane_id // empty' 2>/dev/null)
   [ -n "$new" ] || refuse "herdr plugin pane open failed"
-  printf 'opened %s (popup) in %s\n' "$new" "$ws"
+  printf 'opened %s (zoomed) on %s\n' "$new" "$cwd"
 }
 
 case "$mode" in

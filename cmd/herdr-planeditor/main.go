@@ -32,7 +32,9 @@ func main() {
 // run drives the editor over the resolved worktree's plan and, on approval,
 // launches the build agent. Kept separate from main so the wiring is testable.
 func run(args []string, stderr io.Writer) error {
-	worktree := paneenv.ResolveWorktree(args, os.Getenv("HERDR_PLUGIN_CONTEXT_JSON"))
+	// The editor is a PANE program: its worktree is its own cwd (herdr sets it to
+	// the --cwd the pane was opened with), NOT the context JSON's focused-pane cwd.
+	worktree := paneenv.PaneWorktree(args)
 	pl := plan.New(worktree)
 
 	final, err := tea.NewProgram(editor.New(pl, 80, 24)).Run()

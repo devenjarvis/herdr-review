@@ -223,7 +223,7 @@ func (m *Model) renderFooter() string {
 			StyleActive.Render("tab") + StyleSubtle.Render(" fold  ") +
 			StyleActive.Render("Z") + StyleSubtle.Render(" toggle all  ") +
 			StyleActive.Render("i") + StyleSubtle.Render(" edit  ") +
-			StyleActive.Render("a") + StyleSubtle.Render(" approve  ") +
+			StyleActive.Render("a") + StyleSubtle.Render(" approve → build  ") +
 			StyleActive.Render("q") + StyleSubtle.Render(" reject")
 	}
 	divider := StyleSubtle.Render(strings.Repeat("─", max(1, innerWidth(m.doc.width))))

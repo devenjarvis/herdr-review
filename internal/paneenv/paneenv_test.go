@@ -1,6 +1,28 @@
 package paneenv
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
+
+func TestPaneWorktreePrefersArgThenCwd(t *testing.T) {
+	if got := PaneWorktree([]string{"/repo/wt"}); got != "/repo/wt" {
+		t.Errorf("explicit arg: got %q, want /repo/wt", got)
+	}
+	// No arg: the pane's own cwd, never HERDR_PLUGIN_CONTEXT_JSON. Set a context
+	// pointing elsewhere to prove it is ignored.
+	t.Setenv("HERDR_PLUGIN_CONTEXT_JSON", `{"focused_pane_cwd":"/somewhere/else"}`)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := PaneWorktree(nil); got != wd {
+		t.Errorf("no arg: got %q, want cwd %q (context JSON must be ignored)", got, wd)
+	}
+	if got := PaneWorktree([]string{"  "}); got != wd {
+		t.Errorf("blank arg: got %q, want cwd %q", got, wd)
+	}
+}
 
 func TestResolveWorktree(t *testing.T) {
 	tests := []struct {
